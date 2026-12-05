@@ -55,12 +55,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - System Events
 
     @objc private func systemWillSleep() {
-        // 系统休眠前：暂停定时刷新
-        menuBarManager?.stopAutoRefresh()
+        // 系统休眠前：暂停余额刷新与后台导出定时器
+        menuBarManager?.handleSystemWillSleep()
     }
 
     @objc private func systemDidWake() {
-        // startAutoRefresh 本身会立即刷新一次。
-        menuBarManager?.startAutoRefresh()
+        // 唤醒后恢复定时器（余额立即刷新，后台导出按计划间隔继续）
+        menuBarManager?.handleSystemDidWake()
     }
 }

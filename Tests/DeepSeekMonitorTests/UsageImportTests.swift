@@ -1036,6 +1036,84 @@ final class UsageImportTests: XCTestCase {
         return archive
     }
 
+    func testZeroCostRowInCostCSVOverridesEstimatedAmountCostAndCurrency() throws {
+        let directory = try makeTemporaryDirectory()
+        let amountURL = try write(
+            """
+            user_id,start_time_iso,end_time_iso,model,api_key_name,api_key,type,price,amount
+            account,2026-11-20T00:00:00+08:00,2026-11-21T00:00:00+08:00,deepseek-v4.1-flash-1017,test,masked,output_tokens,0.004,100
+            """,
+            named: "amount-2026-11-01_2026-11-20.csv",
+            in: directory
+        )
+        let costURL = try write(
+            """
+            user_id,start_time_iso,end_time_iso,model,wallet_type,cost,currency
+            account,2026-11-20T00:00:00+08:00,2026-11-21T00:00:00+08:00,deepseek-v4.1-flash-1017,granted,0,USD
+            account,2026-11-19T00:00:00+08:00,2026-11-20T00:00:00+08:00,deepseek-v4-pro,granted,0,USD
+            """,
+            named: "cost-2026-11-01_2026-11-20.csv",
+            in: directory
+        )
+
+        let records = try UsageCSVImporter.importRecords(from: amountURL, costURL: costURL)
+
+        XCTAssertEqual(records.count, 1)
+        let record = try XCTUnwrap(records.first)
+        XCTAssertEqual(record.modelName, "deepseek-flash")
+        XCTAssertEqual(record.primaryCurrencyCode, "USD")
+        XCTAssertEqual(record.costAmount(for: "USD"), .zero)
+        XCTAssertEqual(record.costAmount(for: "CNY"), .zero)
+    }
+
+    func testAmountCSVClassifiesReasoningTokensAsOutputAndIgnoresTotalTokensSummaryRow() throws {
+        let directory = try makeTemporaryDirectory()
+        let amountURL = try write(
+            """
+            user_id,start_time_iso,end_time_iso,model,api_key_name,api_key,type,price,amount
+            account,2026-11-20T00:00:00+08:00,2026-11-21T00:00:00+08:00,deepseek-v4-pro,test,masked,input_cache_miss_tokens,0.001,100
+            account,2026-11-20T00:00:00+08:00,2026-11-21T00:00:00+08:00,deepseek-v4-pro,test,masked,output_tokens,0.002,200
+            account,2026-11-20T00:00:00+08:00,2026-11-21T00:00:00+08:00,deepseek-v4-pro,test,masked,reasoning_tokens,0.002,50
+            account,2026-11-20T00:00:00+08:00,2026-11-21T00:00:00+08:00,deepseek-v4-pro,test,masked,total_tokens,0,350
+            """,
+            named: "amount-2026-11-01_2026-11-20.csv",
+            in: directory
+        )
+
+        let records = try UsageCSVImporter.importRecords(from: amountURL)
+        let record = try XCTUnwrap(records.first)
+
+        XCTAssertEqual(record.promptTokens, 100)
+        XCTAssertEqual(record.inputCacheMissTokens, 100)
+        XCTAssertEqual(record.completionTokens, 250)
+        XCTAssertEqual(record.totalTokens, 350)
+    }
+
+    func testContentFingerprintMatchesIdenticalFilesWithDifferentNamesOrTimestamps() throws {
+        let directory = try makeTemporaryDirectory()
+        let payload = Data("identical-export-payload".utf8)
+        let firstURL = try write(payload, named: "first.zip", in: directory)
+        let secondURL = try write(payload, named: "second.zip", in: directory)
+        let changedURL = try write(Data("different-export-payload".utf8), named: "first-copy.zip", in: directory)
+
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)],
+            ofItemAtPath: firstURL.path
+        )
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_700_003_600)],
+            ofItemAtPath: secondURL.path
+        )
+
+        let firstFingerprint = try UsageAutoImportService.importFingerprint(for: firstURL)
+        let secondFingerprint = try UsageAutoImportService.importFingerprint(for: secondURL)
+        let changedFingerprint = try UsageAutoImportService.importFingerprint(for: changedURL)
+
+        XCTAssertTrue(firstFingerprint.hasPrefix("sha256-"))
+        XCTAssertEqual(firstFingerprint, secondFingerprint)
+        XCTAssertNotEqual(firstFingerprint, changedFingerprint)
+    }
+
     private func decimal(_ value: String) -> Decimal {
         Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))!
     }

@@ -6,6 +6,9 @@ final class ModelCompatibilityTests: XCTestCase {
     func testCurrentAndHistoricalNamesUseTheTwoDisplayedBuckets() {
         XCTAssertEqual(DeepSeekModel.from(rawName: "deepseek-flash"), .flash)
         XCTAssertEqual(DeepSeekModel.from(rawName: " DEEPSEEK-FLASH "), .flash)
+        XCTAssertEqual(DeepSeekModel.from(rawName: "deepseek-v4.1-flash"), .flash)
+        XCTAssertEqual(DeepSeekModel.from(rawName: "deepseek-v4.1-flash-1017"), .flash)
+        XCTAssertEqual(DeepSeekModel.from(rawName: "deepseek-flash-1017"), .flash)
         XCTAssertEqual(DeepSeekModel.from(rawName: "deepseek-v4-flash"), .flash)
         XCTAssertEqual(DeepSeekModel.from(rawName: "deepseek-v4-flash-vision-exp"), .flash)
         XCTAssertEqual(DeepSeekModel.from(rawName: "deepseek-chat"), .flash)

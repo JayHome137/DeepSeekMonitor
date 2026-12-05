@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-DeepSeek Monitor is a macOS menu bar app for viewing account balance, token usage, and spending. Model cards group official Usage records by their `model` identifier: **V4.1 Flash** (`deepseek-flash`) and **V4 Flash** (`deepseek-v4-flash`).
+DeepSeek Monitor is a macOS menu bar app for viewing account balance, token usage, and spending. Model cards group official Usage records by their `model` identifier: **V4.1 Flash** (`deepseek-flash`) and **V4 Pro** (`deepseek-v4-pro`).
 
 Requires **macOS 14 or later**. Supports Apple Silicon and Intel Macs that can run macOS 14+.
 
@@ -55,7 +55,7 @@ Maintainers can run `./build.sh signed-release` to build the DMG and generate a 
 
 DeepSeek's `/v1/usage` endpoint may return 404 for some accounts, but balance queries still work. The app then supplements usage through official web exports or manual imports. Dates follow the export's time zone, and platform data may lag by about five minutes.
 
-V4.1 Flash is the new model. V4 Flash is a legacy model name: the original model is retired, and API requests using that name are served by V4.1 Flash at Flash pricing. V4 Pro remains available from DeepSeek but is outside the app's current dashboard scope; a downloaded export may contain Pro rows when the selected range includes Pro usage, and the app skips them by design. Billing rules and time-window pricing are maintained on the [official DeepSeek pricing page](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/); imported `cost` values remain authoritative.
+The two model cards group official export records into two model families. **V4.1 Flash** (`deepseek-flash`) is the current Flash model; versioned and legacy aliases (`deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-flash-1017`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp`, and `deepseek-chat`) map to Flash. **V4 Pro** (`deepseek-v4-pro`) and its compatible aliases (`deepseek-v4-pro-0813` and `deepseek-reasoner`) map to Pro. Unknown future models are ignored without modifying the original export. Billing rules and time-window pricing are maintained on the [official DeepSeek pricing page](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/); imported `cost` values remain authoritative.
 
 Failed automatic imports remain under `usage-sync/failed/` for diagnosis or retry. Treat those original exports as sensitive because an official amount file may include an `api_key` column.
 

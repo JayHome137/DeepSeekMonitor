@@ -176,7 +176,7 @@ struct UsageResponse: Codable {
 
 struct UsageRecord: Codable, Identifiable {
     let id: String
-    let modelName: String       // 模型名称: "deepseek-flash" / "deepseek-v4-flash"
+    let modelName: String       // 模型名称: "deepseek-flash" / "deepseek-v4-pro"
     let totalTokens: Int        // 总 Token 消耗
     let promptTokens: Int       // 输入 Token
     let inputCacheHitTokens: Int
@@ -373,9 +373,13 @@ enum DeepSeekModel: String, CaseIterable {
             .lowercased()
 
         switch normalized {
-        case "deepseek-flash":
-            return .flash
-        case "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-chat":
+        case "deepseek-flash",
+             "deepseek-v4.1-flash",
+             "deepseek-v4.1-flash-1017",
+             "deepseek-flash-1017",
+             "deepseek-v4-flash",
+             "deepseek-v4-flash-vision-exp",
+             "deepseek-chat":
             return .flash
         case "deepseek-v4-pro", "deepseek-v4-pro-0813", "deepseek-reasoner":
             return .pro

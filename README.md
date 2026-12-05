@@ -89,7 +89,7 @@ DeepSeek API ───────────────┐
 
 - DeepSeek `/v1/usage` 对部分账户可能返回 404，但不影响余额查询；应用会回退到官方网页导出或手动导入。
 - 自动同步只处理官方当前月份 ZIP；近 7 天、近 30 天和历史数据使用手动导入。
-- 两张模型卡代表导出记录中的两个模型族。V4.1 Flash 是当前 Flash 模型；旧的 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 和 `deepseek-chat` 记录归入 Flash。V4 Pro 及其 `deepseek-v4-pro-0813`、`deepseek-reasoner` 兼容名称归入 Pro。未知模型会被忽略，原始 CSV 不会被修改。
+- 两张模型卡代表导出记录中的两个模型族。V4.1 Flash 是当前 Flash 模型；版本别名及历史名称 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1017`、`deepseek-flash-1017`、`deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 和 `deepseek-chat` 均归入 Flash。V4 Pro 及其 `deepseek-v4-pro-0813`、`deepseek-reasoner` 兼容名称归入 Pro。未知模型会被忽略，原始 CSV 不会被修改。
 - 费用以官方导出的 `cost` 为准；分时单价和模型计费规则请以 [DeepSeek 官方定价页](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 为准，应用不会用本地硬编码价格覆盖官方费用。
 - 统计日期以官方导出文件携带的时区为准，网页数据可能延迟约 5 分钟。
 - 自动导入失败的文件会保留在 `usage-sync/failed/`，不会静默删除，方便排查或重新导入；官方原始文件可能含有 `api_key` 列，请按敏感文件保管。
@@ -158,7 +158,7 @@ Resources/screenshots/         README 界面截图
 Resources/Info.plist           App 身份、版本和 Sparkle 信任配置
 appcast.xml                    Sparkle 签名更新清单
 build.sh                       构建、签名、DMG 和 Appcast 工具
-tests/                         API Key、用量导入、图标和 ViewModel 测试
+Tests/                         API Key、用量导入、图标和 ViewModel 测试
 PRIVACY.md                     隐私政策
 SECURITY.md                    安全策略
 ```

@@ -32,7 +32,7 @@ final class SettingsWindowController: NSObject {
 
         let window = SettingsPanel(contentViewController: hostingController)
         window.title = "设置"
-        window.setContentSize(NSSize(width: 420, height: 660))
+        window.setContentSize(NSSize(width: 420, height: 620))
         window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
         window.isOpaque = false

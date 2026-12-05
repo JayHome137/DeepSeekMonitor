@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum UsageAutoImportService {
@@ -365,10 +366,6 @@ enum UsageAutoImportService {
         for case let fileURL as URL in enumerator {
             let values = try fileURL.resourceValues(forKeys: Set(keys))
             guard values.isRegularFile == true, values.isSymbolicLink != true else {
-                continue
-            }
-            let name = fileURL.lastPathComponent.lowercased()
-            guard name.contains("deepseek") || name.contains("amount") || name.contains("cost") || name.contains("usage") || name.contains("export") else {
                 continue
             }
 
@@ -791,10 +788,16 @@ enum UsageAutoImportService {
     }
 
     private static func fileFingerprint(for url: URL) throws -> String {
-        let values = try url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
-        let modifiedAt = values.contentModificationDate?.timeIntervalSince1970 ?? 0
-        let fileSize = values.fileSize ?? 0
-        return "\(url.lastPathComponent)-\(modifiedAt)-\(fileSize)"
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 256 * 1024), chunk.isEmpty == false {
+            hasher.update(data: chunk)
+        }
+        let digest = hasher.finalize()
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return "sha256-\(hex)"
     }
 
     private enum DetectedFileKind {

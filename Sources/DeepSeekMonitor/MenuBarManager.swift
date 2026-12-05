@@ -116,6 +116,8 @@ final class MenuBarManager: NSObject {
     }
 
     func showPanel(button: NSStatusBarButton) {
+        viewModel.recomputeUsageForCurrentDateIfNeeded()
+
         if let monitor = monitor {
             NSEvent.removeMonitor(monitor)
             self.monitor = nil
@@ -274,6 +276,16 @@ final class MenuBarManager: NSObject {
     func startAutoRefresh() { viewModel.startAutoRefresh() }
     func stopAutoRefresh() { viewModel.stopAutoRefresh() }
 
+    func handleSystemWillSleep() {
+        stopAutoRefresh()
+        UsageExportAutomationService.shared.pauseForSleep()
+    }
+
+    func handleSystemDidWake() {
+        startAutoRefresh()
+        UsageExportAutomationService.shared.resumeAfterWake()
+    }
+
     @objc private func manualRefresh() { Task { await viewModel.refresh() } }
     @objc private func openSettings() {
         presentSettingsWindow()
@@ -313,8 +325,8 @@ final class MenuBarManager: NSObject {
 
         let model: DeepSeekModel
         switch host {
-        case "flash": model = .flash
-        case "pro", "v4-flash": model = .pro
+        case "flash", "v4-flash": model = .flash
+        case "pro": model = .pro
         default: return
         }
 

@@ -136,26 +136,49 @@ final class DashboardViewModel: ObservableObject {
     private static let panelResidenceKey = "panel_residence_seconds"
     private static let refreshIntervalKey = "balance_refresh_interval_seconds"
 
+    private final class LifecycleResources: @unchecked Sendable {
+        var timer: Timer?
+        var importMonitors: [DirectoryChangeMonitor] = []
+        var importDebounceWorkItem: DispatchWorkItem?
+        var dayChangeObserver: NSObjectProtocol?
+
+        @MainActor
+        func invalidateAll() {
+            timer?.invalidate()
+            timer = nil
+            importDebounceWorkItem?.cancel()
+            importDebounceWorkItem = nil
+            importMonitors.forEach { $0.stop() }
+            importMonitors.removeAll()
+            if let dayChangeObserver {
+                NotificationCenter.default.removeObserver(dayChangeObserver)
+                self.dayChangeObserver = nil
+            }
+        }
+    }
+
     private let service: DeepSeekServicing
     private let cache: LocalCache
     private let preferences: UserDefaults
-    private var timer: Timer?
-    private var importMonitors: [DirectoryChangeMonitor] = []
-    private var importDebounceWorkItem: DispatchWorkItem?
+    private let now: () -> Date
+    private nonisolated let resources = LifecycleResources()
     private var isRefreshing = false
     private var lastBalanceResponse: BalanceResponse?
     private var usageEndpointUnavailableForSession = false
+    private var lastAppliedUsageDayKey: String?
 
     // MARK: - Init
 
     init(
         service: DeepSeekServicing = DeepSeekService.shared,
         cache: LocalCache = .shared,
-        preferences: UserDefaults = .standard
+        preferences: UserDefaults = .standard,
+        now: @escaping () -> Date = Date.init
     ) {
         self.service = service
         self.cache = cache
         self.preferences = preferences
+        self.now = now
 
         panelResidenceSeconds = Self.normalizedPanelResidence(
             preferences.double(forKey: Self.panelResidenceKey)
@@ -178,14 +201,19 @@ final class DashboardViewModel: ObservableObject {
             UsageExportAutomationService.shared.reportFailedImportArchiveTrimmed(count: removedFailedImports)
         }
         loadCachedData()
+        observeCalendarDayChange()
     }
 
     nonisolated deinit {
-        // 在 deinit 中手动清理定时器，避免 actor 隔离问题
-        Task { @MainActor [weak self] in
-            self?.timer?.invalidate()
-            self?.timer = nil
-            self?.stopImportMonitors()
+        let resources = self.resources
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                resources.invalidateAll()
+            }
+        } else {
+            Task { @MainActor in
+                resources.invalidateAll()
+            }
         }
     }
 
@@ -201,7 +229,7 @@ final class DashboardViewModel: ObservableObject {
         startImportMonitors()
 
         // 创建定时器
-        timer = Timer.scheduledTimer(
+        resources.timer = Timer.scheduledTimer(
             withTimeInterval: refreshInterval,
             repeats: true
         ) { [weak self] _ in
@@ -213,14 +241,14 @@ final class DashboardViewModel: ObservableObject {
 
     /// 停止定时刷新
     func stopAutoRefresh() {
-        timer?.invalidate()
-        timer = nil
+        resources.timer?.invalidate()
+        resources.timer = nil
         stopImportMonitors()
     }
 
     /// 重启定时器（修改间隔后调用）
     private func restartTimer() {
-        guard timer != nil else { return }
+        guard resources.timer != nil else { return }
         startAutoRefresh()
     }
 
@@ -228,7 +256,7 @@ final class DashboardViewModel: ObservableObject {
         stopImportMonitors()
 
         guard let urls = try? UsageAutoImportService.watchedFolderURLs() else { return }
-        importMonitors = urls.map { url in
+        resources.importMonitors = urls.map { url in
             let monitor = DirectoryChangeMonitor(url: url) { [weak self] in
                 Task { @MainActor [weak self] in
                     self?.scheduleAutoImportFromFolderChange()
@@ -240,20 +268,32 @@ final class DashboardViewModel: ObservableObject {
     }
 
     private func stopImportMonitors() {
-        importDebounceWorkItem?.cancel()
-        importDebounceWorkItem = nil
-        importMonitors.forEach { $0.stop() }
-        importMonitors.removeAll()
+        resources.importDebounceWorkItem?.cancel()
+        resources.importDebounceWorkItem = nil
+        resources.importMonitors.forEach { $0.stop() }
+        resources.importMonitors.removeAll()
+    }
+
+    private func observeCalendarDayChange() {
+        resources.dayChangeObserver = NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.recomputeUsageForCurrentDateIfNeeded()
+            }
+        }
     }
 
     private func scheduleAutoImportFromFolderChange() {
-        importDebounceWorkItem?.cancel()
+        resources.importDebounceWorkItem?.cancel()
 
         let workItem = DispatchWorkItem { [weak self] in
             self?.autoImportUsageIfNeeded()
         }
 
-        importDebounceWorkItem = workItem
+        resources.importDebounceWorkItem = workItem
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: workItem)
     }
 
@@ -271,6 +311,8 @@ final class DashboardViewModel: ObservableObject {
 
     /// 手动刷新数据
     func refresh() async {
+        recomputeUsageForCurrentDateIfNeeded()
+
         // 防止并发刷新
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -314,17 +356,20 @@ final class DashboardViewModel: ObservableObject {
 
         do {
             let usageResp = try await service.fetchRecentUsage(days: usageLookbackDays)
+            let referenceDate = now()
             let recentRange = UsageAutoImportService.expectedRecentExportRange(
+                referenceDate: referenceDate,
                 timeZone: usageTimeZone
             )
             let mergedRecords = cache.mergeUsageRecords(
                 usageResp.data,
                 replacing: recentRange,
+                referenceDate: referenceDate,
                 timeZone: usageTimeZone
             )
             applyUsageRecords(mergedRecords)
             usageDataState = .live
-            usageLastUpdated = Date()
+            usageLastUpdated = referenceDate
         } catch {
             handleUsageFailure(error)
         }
@@ -405,6 +450,7 @@ final class DashboardViewModel: ObservableObject {
         errorMessage = nil
         usageDataState = .idle
         lastBalanceResponse = nil
+        lastAppliedUsageDayKey = nil
     }
 
     @discardableResult
@@ -483,19 +529,24 @@ final class DashboardViewModel: ObservableObject {
     ) throws {
         try UsageAutoImportService.validateRecords(result.records, within: range)
         let importTimeZone = result.timeZone ?? usageTimeZone
+        let referenceDate = now()
         let mergedRecords = cache.mergeUsageRecords(
             result.records,
             replacing: range,
+            referenceDate: referenceDate,
             timeZone: importTimeZone
         )
         if let secondsFromGMT = result.timeZoneSecondsFromGMT {
             cache.saveUsageTimeZone(secondsFromGMT: secondsFromGMT)
         }
         applyUsageRecords(mergedRecords)
-        usageDataState = cache.needsCurrentMonthBaseline(timeZone: importTimeZone)
+        usageDataState = cache.needsCurrentMonthBaseline(
+            referenceDate: referenceDate,
+            timeZone: importTimeZone
+        )
             ? .importedWithNotice("近 7 日用量已更新，本月历史仍需同步完整的本月 ZIP")
             : .imported
-        usageLastUpdated = Date()
+        usageLastUpdated = referenceDate
         saveCache()
     }
 
@@ -586,7 +637,7 @@ final class DashboardViewModel: ObservableObject {
     /// 最近 N 天的趋势数据（按日期排序）
     var chartData: [ChartDataPoint] {
         let calendar = UsageTime.calendar(in: usageTimeZone)
-        let today = calendar.startOfDay(for: Date())
+        let today = calendar.startOfDay(for: now())
         let dayFormatter: DateFormatter = {
             let f = DateFormatter()
             f.locale = Locale(identifier: "zh_CN")
@@ -685,11 +736,35 @@ final class DashboardViewModel: ObservableObject {
         currentDayCost = 0
     }
 
+    func recomputeUsageForCurrentDateIfNeeded() {
+        let currentDayKey = usageDayKey(for: now())
+        guard lastAppliedUsageDayKey != currentDayKey else { return }
+
+        let cachedRecords = cache.loadUsageRecords()
+        if cachedRecords.isEmpty == false {
+            applyUsageRecords(cachedRecords)
+            saveCache()
+        } else if flashUsage != nil ||
+                    proUsage != nil ||
+                    currentDayCost != 0 ||
+                    currentMonthCost != 0 ||
+                    dailyUsage.isEmpty == false {
+            clearUsageData()
+            lastAppliedUsageDayKey = currentDayKey
+            saveCache()
+        } else {
+            lastAppliedUsageDayKey = currentDayKey
+        }
+    }
+
     private func applyUsageRecords(_ records: [UsageRecord]) {
         // Keep unsupported/future model rows out of every dashboard aggregate,
         // including the balance cost cards.
+        let referenceDate = now()
+        lastAppliedUsageDayKey = usageDayKey(for: referenceDate)
         let supportedRecords = records.filter { normalizedModelName($0.modelName) != nil }
         let recentRange = UsageAutoImportService.expectedRecentExportRange(
+            referenceDate: referenceDate,
             timeZone: usageTimeZone
         )
         let recentRecords = supportedRecords.filter { recentRange.contains($0.date) }
@@ -704,14 +779,23 @@ final class DashboardViewModel: ObservableObject {
         currentMonthCost = computeCurrentMonthCost(from: supportedRecords)
     }
 
-    private func restoreImportedUsageIfAvailable(unavailableMessage: String) -> Bool {
+    private func restoreImportedUsageIfAvailable(unavailableMessage: String?) -> Bool {
         let cachedRecords = cache.loadUsageRecords()
         guard cachedRecords.isEmpty == false else { return false }
 
         applyUsageRecords(cachedRecords)
-        usageDataState = .importedWithNotice(
-            "\(unavailableMessage)，已显示导入的 CSV 记录"
-        )
+        if let unavailableMessage {
+            usageDataState = .importedWithNotice(
+                "\(unavailableMessage)，已显示导入的 CSV 记录"
+            )
+        } else {
+            usageDataState = cache.needsCurrentMonthBaseline(
+                referenceDate: now(),
+                timeZone: usageTimeZone
+            )
+                ? .importedWithNotice("近 7 日用量已更新，本月历史仍需同步完整的本月 ZIP")
+                : .imported
+        }
         return true
     }
 
@@ -720,7 +804,7 @@ final class DashboardViewModel: ObservableObject {
            case .usageEndpointUnavailable = apiError {
             usageEndpointUnavailableForSession = true
             let message = apiError.errorDescription ?? "实时用量不可用"
-            if restoreImportedUsageIfAvailable(unavailableMessage: message) == false {
+            if restoreImportedUsageIfAvailable(unavailableMessage: nil) == false {
                 clearUsageData()
                 usageDataState = .unavailable(message)
             }
@@ -841,11 +925,11 @@ final class DashboardViewModel: ObservableObject {
     }
 
     private func computeCurrentMonthCost(from records: [UsageRecord]) -> Double {
-        let now = Date()
+        let referenceDate = now()
         let totalAmount = records.reduce(Decimal.zero) { partial, record in
             guard UsageTime.isSameMonth(
                 record.date,
-                as: now,
+                as: referenceDate,
                 timeZone: usageTimeZone
             ) else {
                 return partial
@@ -856,11 +940,11 @@ final class DashboardViewModel: ObservableObject {
     }
 
     private func computeCurrentDayCost(from records: [UsageRecord]) -> Double {
-        let now = Date()
+        let referenceDate = now()
         let totalAmount = records.reduce(Decimal.zero) { partial, record in
             guard UsageTime.isSameDay(
                 record.date,
-                as: now,
+                as: referenceDate,
                 timeZone: usageTimeZone
             ) else {
                 return partial
@@ -868,6 +952,10 @@ final class DashboardViewModel: ObservableObject {
             return partial + record.costAmount(for: usageCurrencyCode)
         }
         return NSDecimalNumber(decimal: totalAmount).doubleValue
+    }
+
+    private func usageDayKey(for date: Date) -> String {
+        UsageTime.formatter("yyyy-MM-dd", timeZone: usageTimeZone).string(from: date)
     }
 
     private func preferredUsageCurrency(from records: [UsageRecord]) -> String {

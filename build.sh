@@ -405,7 +405,12 @@ sign_bundle() {
         CODE_SIGN_IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null | awk -F '"' '/Apple Development|Mac Developer|Developer ID Application/ { print $2; exit }')
     fi
 
-    SIGN_ARGS=(--force --timestamp=none)
+    SIGN_ARGS=(--force)
+    if [[ "$CODE_SIGN_IDENTITY" == "Developer ID Application"* ]]; then
+        SIGN_ARGS+=(--timestamp)
+    else
+        SIGN_ARGS+=(--timestamp=none)
+    fi
     if [ -n "$CODE_SIGN_IDENTITY" ]; then
         SIGN_ARGS+=(--sign "$CODE_SIGN_IDENTITY")
         info "使用签名身份: $CODE_SIGN_IDENTITY"
@@ -440,14 +445,12 @@ sign_bundle() {
     if [ -d "$APPEX_DIR" ]; then
         info "签名 Widget Extension..."
         codesign "${SIGN_ARGS[@]}" --options runtime \
-            --entitlements "$WIDGET_ENTITLEMENTS" "$APPEX_DIR" || \
-            warn "Widget Extension 签名失败（非致命）"
+            --entitlements "$WIDGET_ENTITLEMENTS" "$APPEX_DIR"
     fi
 
     info "签名主 App Bundle..."
     codesign "${SIGN_ARGS[@]}" --options runtime \
-        --entitlements "$APP_ENTITLEMENTS" "$APP_BUNDLE" || \
-        warn "主 App 签名失败（非致命）"
+        --entitlements "$APP_ENTITLEMENTS" "$APP_BUNDLE"
 
     info "签名完成"
 }
@@ -523,11 +526,19 @@ build_release_xcode() {
     )
 
     if [ -n "$CODE_SIGN_IDENTITY" ]; then
-        xcode_args+=(
-            CODE_SIGN_STYLE=Automatic
-            "DEVELOPMENT_TEAM=$TEAM_ID"
-            CODE_SIGN_IDENTITY="Apple Development"
-        )
+        if [[ "$CODE_SIGN_IDENTITY" == "Developer ID Application"* ]]; then
+            xcode_args+=(
+                CODE_SIGN_STYLE=Manual
+                "DEVELOPMENT_TEAM=$TEAM_ID"
+                "CODE_SIGN_IDENTITY=$CODE_SIGN_IDENTITY"
+            )
+        else
+            xcode_args+=(
+                CODE_SIGN_STYLE=Automatic
+                "DEVELOPMENT_TEAM=$TEAM_ID"
+                CODE_SIGN_IDENTITY="Apple Development"
+            )
+        fi
         info "使用 Xcode App Extension 构建并签名: $CODE_SIGN_IDENTITY"
     else
         xcode_args+=(

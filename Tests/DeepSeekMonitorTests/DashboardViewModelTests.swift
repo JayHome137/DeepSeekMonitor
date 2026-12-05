@@ -274,6 +274,106 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: failed.appendingPathComponent("keep.txt").path))
     }
 
+    @MainActor
+    func testMidnightAndMonthRolloverRecomputesDayMonthAndRecentUsage() throws {
+        let environment = try makeEnvironment()
+        defer { environment.cleanup() }
+
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let nov30 = try XCTUnwrap(UsageTime.day(from: "2026-11-30", timeZone: utc))
+        let dec01 = try XCTUnwrap(UsageTime.day(from: "2026-12-01", timeZone: utc))
+        let dec07 = try XCTUnwrap(UsageTime.day(from: "2026-12-07", timeZone: utc))
+        var currentDate = nov30
+
+        environment.cache.mergeUsageRecords(
+            [
+                UsageRecord(
+                    id: "2026-11-30|deepseek-flash",
+                    modelName: "deepseek-flash",
+                    totalTokens: 500,
+                    promptTokens: 300,
+                    completionTokens: 200,
+                    costByCurrency: ["CNY": Decimal(string: "12.50")!],
+                    date: "2026-11-30",
+                    requestCount: 4
+                )
+            ],
+            replacing: UsageAutoImportService.ExportDateRange(
+                startDate: "2026-11-01",
+                endDateExclusive: "2026-12-01"
+            ),
+            referenceDate: nov30,
+            timeZone: utc
+        )
+
+        let viewModel = DashboardViewModel(
+            service: MockDeepSeekService(apiKey: "valid-key"),
+            cache: environment.cache,
+            preferences: environment.preferences,
+            now: { currentDate }
+        )
+
+        viewModel.loadImportedUsageIfAvailable()
+        XCTAssertEqual(viewModel.currentDayCost, 12.50, accuracy: 0.0001)
+        XCTAssertEqual(viewModel.currentMonthCost, 12.50, accuracy: 0.0001)
+        XCTAssertEqual(viewModel.flashUsage?.totalTokens, 500)
+
+        currentDate = dec01
+        viewModel.recomputeUsageForCurrentDateIfNeeded()
+        XCTAssertEqual(viewModel.currentDayCost, 0, accuracy: 0.0001)
+        XCTAssertEqual(viewModel.currentMonthCost, 0, accuracy: 0.0001)
+        XCTAssertEqual(viewModel.flashUsage?.totalTokens, 500)
+
+        currentDate = dec07
+        viewModel.recomputeUsageForCurrentDateIfNeeded()
+        XCTAssertNil(viewModel.flashUsage)
+        XCTAssertEqual(viewModel.totalTokens, 0)
+    }
+
+    @MainActor
+    func testUsage404WithCachedImportedRecordsKeepsImportedStateWithoutContradictoryNotice() async throws {
+        let environment = try makeEnvironment()
+        defer { environment.cleanup() }
+
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let todayDate = try XCTUnwrap(UsageTime.day(from: "2026-12-05", timeZone: utc))
+        environment.cache.mergeUsageRecords(
+            [
+                UsageRecord(
+                    id: "2026-12-05|deepseek-flash",
+                    modelName: "deepseek-flash",
+                    totalTokens: 120,
+                    promptTokens: 80,
+                    completionTokens: 40,
+                    costByCurrency: ["CNY": Decimal(string: "1.20")!],
+                    date: "2026-12-05",
+                    requestCount: 1
+                )
+            ],
+            replacing: UsageAutoImportService.ExportDateRange(
+                startDate: "2026-12-01",
+                endDateExclusive: "2026-12-06"
+            ),
+            referenceDate: todayDate,
+            timeZone: utc
+        )
+
+        let service = MockDeepSeekService(apiKey: "valid-key")
+        service.usageError = APIError.usageEndpointUnavailable
+        let viewModel = DashboardViewModel(
+            service: service,
+            cache: environment.cache,
+            preferences: environment.preferences,
+            now: { todayDate }
+        )
+
+        await viewModel.refresh()
+
+        XCTAssertEqual(viewModel.usageDataState, .imported)
+        XCTAssertNil(viewModel.usageNoticeMessage)
+        XCTAssertEqual(viewModel.flashUsage?.totalTokens, 120)
+    }
+
     private func makeEnvironment(includeSharedDefaults: Bool = false) throws -> TestEnvironment {
         let preferencesName = "DashboardViewModelTests.preferences.\(UUID().uuidString)"
         let cacheName = "DashboardViewModelTests.cache.\(UUID().uuidString)"

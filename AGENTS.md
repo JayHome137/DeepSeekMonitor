@@ -159,7 +159,8 @@ UserDefaults, widget snapshots, diagnostics, test fixtures, or release notes.
 - Automatic browser exports must remain silent; explicit login actions may show the
   WKWebView window.
 - The dashboard groups Usage records into two cards: `deepseek-flash` (V4.1 Flash)
-  and `deepseek-v4-pro` (V4 Pro). The retired Flash identifiers
+  and `deepseek-v4-pro` (V4 Pro). Versioned and retired Flash identifiers
+  `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-flash-1017`,
   `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp`, and `deepseek-chat` remain
   compatible Flash aliases. `deepseek-v4-pro-0813` and `deepseek-reasoner` remain
   compatible Pro aliases. Official exports may contain any of these identifiers;

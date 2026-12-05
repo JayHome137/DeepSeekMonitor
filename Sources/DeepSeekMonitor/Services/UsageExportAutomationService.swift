@@ -132,6 +132,21 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
         resetAutomationState()
     }
 
+    func pauseForSleep() {
+        timer?.invalidate()
+        timer = nil
+        resetAutomationState()
+    }
+
+    func resumeAfterWake() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: autoExportIntervalSeconds, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleTimerTick()
+            }
+        }
+    }
+
     func closeWindow() {
         window?.orderOut(nil)
         scheduleIdleTeardown(delay: 5)
@@ -754,9 +769,9 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
         }
     }
 
-    private func finishAutomationFailure(_ message: String) {
+    private func finishAutomationFailure(_ message: String, cancelDownload: Bool = true) {
         let shouldBackOff = activeExportTask?.isManual == false
-        resetAutomationState()
+        resetAutomationState(cancelDownload: cancelDownload)
         statusMessage = shouldBackOff ? automaticFailureStatus(message) : message
     }
 
@@ -793,6 +808,13 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
         }
         if let temporaryDestination {
             try? FileManager.default.removeItem(at: temporaryDestination)
+        }
+
+        if let webView {
+            webView.evaluateJavaScript(
+                "window.__deepseekActiveExportTaskID = ''; if (typeof window.__deepseekCleanupExportBlobs === 'function') window.__deepseekCleanupExportBlobs();",
+                completionHandler: nil
+            )
         }
 
         // 每次导出收尾后准备拆 WebView；下一轮导出会重置状态并重建。
@@ -882,7 +904,8 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
         }
 
         if let text = String(data: sample, encoding: .utf8)?.lowercased(),
-           text.contains("utc_date") || text.contains("user_id") || text.contains("amount") {
+           text.contains("utc_date") || text.contains("start_time_iso") ||
+           text.contains("user_id") || text.contains("amount") {
             return .csv
         }
 
@@ -918,6 +941,7 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
           const postBlob = async (blob, filename, taskID) => {
             if (!(blob instanceof Blob) || blob.size > maximumDownloadBytes) return false;
             const capturedTaskID = taskID || window.__deepseekActiveExportTaskID || '';
+            if (!capturedTaskID) return false;
             const posted = await new Promise((resolve) => {
               try {
                 const reader = new FileReader();
@@ -931,13 +955,9 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
                 resolve(false);
               }
             });
-            // 导出已经过桥，页面基本不会再需要这些 blob URL；
-            // 不清的话每份 ZIP（最大 64MiB）会永远钉在 WebContent 的 JS 堆里。
-            if (posted && blobStore.size > 0) {
-              blobStore.forEach((_, url) => {
-                try { originalRevokeObjectURL(url); } catch {}
-              });
-              blobStore.clear();
+            // 仅清理自动导出任务期间记录的 blob URL，避免误伤用户在登录窗口中的手动操作。
+            if (posted) {
+              cleanupTrackedBlobs();
             }
             return posted;
           };
@@ -955,10 +975,19 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
           };
 
           const blobStore = new Map();
+          const cleanupTrackedBlobs = () => {
+            if (blobStore.size === 0) return;
+            blobStore.forEach((_, url) => {
+              try { originalRevokeObjectURL(url); } catch {}
+            });
+            blobStore.clear();
+          };
+          window.__deepseekCleanupExportBlobs = cleanupTrackedBlobs;
 
           const postDownload = async (href, filename) => {
             if (!href) return false;
             const taskID = window.__deepseekActiveExportTaskID || '';
+            if (!taskID) return false;
 
             try {
               if (href.startsWith('blob:')) {
@@ -983,13 +1012,14 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
           };
 
           const interceptAnchor = async (anchor) => {
-            if (!anchor) return false;
+            if (!anchor || !window.__deepseekActiveExportTaskID) return false;
             const href = anchor.href || anchor.getAttribute('href') || '';
             const filename = anchor.download || anchor.getAttribute('download') || '';
             return await postDownload(href, filename);
           };
 
           document.addEventListener('click', (event) => {
+            if (!window.__deepseekActiveExportTaskID) return;
             const anchor = event.target && event.target.closest ? event.target.closest('a') : null;
             if (!anchor) return;
 
@@ -1005,9 +1035,11 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
 
           const originalClick = HTMLAnchorElement.prototype.click;
           HTMLAnchorElement.prototype.click = function() {
-            const href = this.href || this.getAttribute('href') || '';
-            if (href.startsWith('blob:') || href.startsWith('data:') || this.hasAttribute('download')) {
-              interceptAnchor(this);
+            if (window.__deepseekActiveExportTaskID) {
+              const href = this.href || this.getAttribute('href') || '';
+              if (href.startsWith('blob:') || href.startsWith('data:') || this.hasAttribute('download')) {
+                interceptAnchor(this);
+              }
             }
             return originalClick.apply(this, arguments);
           };
@@ -1015,7 +1047,7 @@ final class UsageExportAutomationService: NSObject, ObservableObject {
           const originalCreateObjectURL = URL.createObjectURL.bind(URL);
           URL.createObjectURL = function(object) {
             const url = originalCreateObjectURL(object);
-            if (object instanceof Blob && object.size <= maximumDownloadBytes) {
+            if (window.__deepseekActiveExportTaskID && object instanceof Blob && object.size <= maximumDownloadBytes) {
               blobStore.set(url, object);
             }
             return url;
@@ -1313,8 +1345,7 @@ extension UsageExportAutomationService: WKNavigationDelegate, WKUIDelegate, WKDo
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // 进程已死，这个实例不可再用：拆掉，下一轮导出重建。
-        self.webView = nil
-        window?.contentView = NSView(frame: .zero)
+        destroyWebView()
         guard activeExportTask != nil else { return }
         finishAutomationFailure("后台页面进程已终止，本次同步已停止")
     }
@@ -1380,22 +1411,17 @@ extension UsageExportAutomationService: WKNavigationDelegate, WKUIDelegate, WKDo
         guard let temporaryDestination = activeDownloadDestination,
               let finalDestination = activeDownloadFinalDestination else {
             let temporaryDestination = activeDownloadDestination
-            resetAutomationState(cancelDownload: false)
+            finishAutomationFailure("DeepSeek 导出失败：未找到下载文件", cancelDownload: false)
             if let temporaryDestination {
                 try? FileManager.default.removeItem(at: temporaryDestination)
             }
-            statusMessage = "DeepSeek 导出失败：未找到下载文件"
             lastDownloadFileName = nil
             return
         }
 
         if let reason = downloadedArchiveFailureReason(at: temporaryDestination) {
-            let shouldBackOff = activeExportTask?.isManual == false
-            resetAutomationState(cancelDownload: false)
+            finishAutomationFailure("DeepSeek 导出失败：\(reason)", cancelDownload: false)
             try? FileManager.default.removeItem(at: temporaryDestination)
-            statusMessage = shouldBackOff
-                ? automaticFailureStatus("DeepSeek 导出失败：\(reason)")
-                : "DeepSeek 导出失败：\(reason)"
             lastDownloadFileName = nil
             return
         }
@@ -1404,8 +1430,7 @@ extension UsageExportAutomationService: WKNavigationDelegate, WKUIDelegate, WKDo
             try? FileManager.default.removeItem(at: finalDestination)
             try FileManager.default.moveItem(at: temporaryDestination, to: finalDestination)
         } catch {
-            resetAutomationState(cancelDownload: false)
-            statusMessage = "保存下载文件失败：\(error.localizedDescription)"
+            finishAutomationFailure("保存下载文件失败：\(error.localizedDescription)", cancelDownload: false)
             return
         }
 
@@ -1415,8 +1440,7 @@ extension UsageExportAutomationService: WKNavigationDelegate, WKUIDelegate, WKDo
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         guard download === activeDownload else { return }
-        resetAutomationState(cancelDownload: false)
-        statusMessage = "下载失败：\(error.localizedDescription)"
+        finishAutomationFailure("下载失败：\(error.localizedDescription)", cancelDownload: false)
     }
 
     private func configure(download: WKDownload) {

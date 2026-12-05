@@ -338,20 +338,26 @@ enum UsageCSVImporter {
 
             guard amountValue > 0 || costAmount > 0 else { continue }
             guard entryType.contains("token") else { continue }
-            validTokenRowCount += 1
+            // Ignore pre-aggregated summary rows so tokens are never double-counted.
+            guard entryType.contains("totaltokens") == false else { continue }
 
-            if entryType.contains("outputtokens") {
+            if entryType.contains("outputtokens") ||
+                entryType.contains("reasoningtokens") ||
+                entryType.contains("thinkingtokens") ||
+                entryType.contains("completiontokens") {
                 aggregate.completionTokens += amountValue
             } else if entryType.contains("inputcachehittokens") {
                 aggregate.promptTokens += amountValue
                 aggregate.inputCacheHitTokens += amountValue
-            } else if entryType.contains("inputcachemisstokens") {
+            } else if entryType.contains("inputcachemisstokens") ||
+                entryType.contains("inputtokens") ||
+                entryType.contains("prompttokens") {
                 aggregate.promptTokens += amountValue
                 aggregate.inputCacheMissTokens += amountValue
             } else {
-                aggregate.promptTokens += amountValue
-                aggregate.inputCacheMissTokens += amountValue
+                continue
             }
+            validTokenRowCount += 1
             aggregate.totalTokens += amountValue
             aggregate.costAmount += costAmount
             aggregates[key] = aggregate
@@ -440,8 +446,6 @@ enum UsageCSVImporter {
             )
 
             let amount = parseDecimal(value(at: costIndex, in: row))
-            guard amount != .zero else { continue }
-
             let currency = normalizedCurrencyCode(value(at: currencyIndex, in: row))
             let key = "\(date)|\(model)"
             var byCurrency = costs[key] ?? [:]
@@ -492,6 +496,7 @@ enum UsageCSVImporter {
                 continue
             }
 
+            guard costs.values.contains(where: { $0 != .zero }) else { continue }
             let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { continue }
             recordsByKey[key] = UsageRecord(
