@@ -6,6 +6,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>DeepSeekMonitor</title>
         <item>
+            <title>1.6.6</title>
+            <pubDate>Sat, 05 Dec 2026 15:23:45 +0800</pubDate>
+            <link>https://github.com/JayHome137/DeepSeekMonitor/releases/tag/v1.6.6</link>
+            <sparkle:version>42</sparkle:version>
+            <sparkle:shortVersionString>1.6.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/JayHome137/DeepSeekMonitor/releases/download/v1.6.6/DeepSeekMonitor-v1.6.6.dmg" length="2846618" type="application/octet-stream" sparkle:edSignature="nms9sFmLOszuDTOEPW84T44buu9g2teSTvj0tGaC6sI3ZbYD2JUzNr5FNlXBbOOc4xV3bC/UXf4Aud2chqi8Cg=="/>
+        </item>
+        <item>
             <title>1.6.5</title>
             <pubDate>Sun, 25 Oct 2026 11:55:27 +0800</pubDate>
             <link>https://github.com/JayHome137/DeepSeekMonitor/releases/tag/v1.6.5</link>
@@ -23,18 +32,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <enclosure url="https://github.com/JayHome137/DeepSeekMonitor/releases/download/v1.6.4/DeepSeekMonitor-v1.6.4.dmg" length="2828664" type="application/octet-stream" sparkle:edSignature="hz46kpDHU93sI6pUOSQy3rezd739kZBvN6DaonOeNHydRaee73SnoklsWUtGsJh8xyioEsEIuYZ9kYSnW195AA=="/>
         </item>
-        <item>
-            <title>1.6.3</title>
-            <pubDate>Sat, 03 Oct 2026 02:29:20 +0800</pubDate>
-            <link>https://github.com/JayHome137/DeepSeekMonitor/releases/tag/v1.6.3</link>
-            <sparkle:version>39</sparkle:version>
-            <sparkle:shortVersionString>1.6.3</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/JayHome137/DeepSeekMonitor/releases/download/v1.6.3/DeepSeekMonitor-v1.6.3.dmg" length="2831416" type="application/octet-stream" sparkle:edSignature="NDEBtnpRcqvGFwVrHsiuv3//zLRJeAdJpNGkYxJqFhyKaPwJISD+qPA4sAlLElh9PYQt6bUzzrmbnv7lCiS+BA=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 3wVKSe3PC0vZVkmrj61DNNy1EAOwDS4JHUy69BB3ntCx+CVs2ZqCoKkCwb/BVrDdNLcbj9aa1tseYUJv/jMNBw==
+edSignature: we8NiRDw+XvLip0eotwWjy1ronpLOkeMothxoBFFzBPZYcitlv7fk+tPmCZpm1CHPm2eoPNy9eaDODXOqzVbCQ==
 length: 2569
 -->
