@@ -1,128 +1,150 @@
-# 📊 DeepSeek Monitor
+<div align="center">
 
-**面向 macOS 的 DeepSeek 账户余额、用量与消费监控工具。**
+<img src="Resources/app-icon.svg" width="96" height="96" alt="DeepSeek Monitor App Icon" />
 
-[English](README_EN.MD)
+# DeepSeek Monitor
 
-![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-111827?logo=apple&logoColor=white)
-![Architecture](https://img.shields.io/badge/architecture-Apple%20Silicon%20%7C%20Intel-555555)
-![Swift](https://img.shields.io/badge/Swift-5.9%2B-F05138?logo=swift&logoColor=white)
-![WidgetKit](https://img.shields.io/badge/WidgetKit-medium-007AFF)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+**面向 macOS 的原生 DeepSeek 余额、Token 用量与费用监控工具**
 
-> [!IMPORTANT]
-> 本项目仅支持 **macOS 14 或更高版本**，支持 Apple Silicon，也支持仍可升级到 macOS 14+ 的 Intel Mac。本项目不是 DeepSeek 官方产品；API Key、网页登录状态和用量数据均属于用户自己的私密数据。
+菜单栏面板 · WidgetKit 桌面小组件 · 静默官方账单同步 · Sparkle 签名更新
 
-## 📌 项目介绍
+<p>
+  <a href="https://github.com/JayHome137/DeepSeekMonitor/releases/latest"><img src="https://img.shields.io/github/v/release/JayHome137/DeepSeekMonitor?style=flat-square&label=Release&color=4D6BFE" alt="Latest Release" /></a>
+  <a href="https://github.com/JayHome137/DeepSeekMonitor/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JayHome137/DeepSeekMonitor/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B%20(Apple%20Silicon%20%7C%20Intel)-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+ Apple Silicon & Intel" />
+  <img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-6B7280?style=flat-square" alt="MIT License" /></a>
+</p>
 
-DeepSeek Monitor 是一款菜单栏应用，集中显示账户余额、Token 用量、模型成本和近期趋势。模型用量按官方 Usage 导出的 `model` 标识分为 **V4.1 Flash**（`deepseek-flash`）与 **V4 Pro**（`deepseek-v4-pro`）两类。
+<p>
+  <a href="#界面预览">界面预览</a> ·
+  <a href="#安装与快速开始">安装</a> ·
+  <a href="#核心特性">核心特性</a> ·
+  <a href="#用量同步与计费口径">同步与计费</a> ·
+  <a href="#安全与隐私">安全与隐私</a> ·
+  <a href="#从源码构建">源码构建</a> ·
+  <a href="./README_EN.MD">English</a>
+</p>
 
-余额优先通过 DeepSeek API 获取；当 `/v1/usage` 对账户返回 404，或网页数据需要补充时，应用使用 DeepSeek 官方 Usage ZIP/CSV 导出。网页自动导出只在用户启用后运行，定时任务保持静默；首次登录或登录失效时才显示网页窗口。
+</div>
 
-## ✅ 适用环境
+---
 
-| 项目 | 支持情况 | 说明 |
-| --- | --- | --- |
-| 操作系统 | macOS 14+ | 仅支持 macOS |
-| 处理器 | Apple Silicon / Intel | Intel Mac 需能运行 macOS 14 或更高版本 |
-| 运行方式 | 菜单栏应用 | `LSUIElement`，不会显示在 Dock |
-| 原生小组件 | WidgetKit medium | 仅支持中号小组件 |
-| 网络 | DeepSeek API / 官方网页 | 更新检查另需访问 GitHub 发布源 |
+## 界面预览
 
-## 🎯 能做什么
+<table>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="Resources/screenshots/main-panel.png" width="240" alt="菜单栏主面板" /><br />
+      <sub><b>菜单栏主面板</b><br />账户余额、今日/本月消费与近 7 日趋势</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="Resources/screenshots/model-detail.png" width="240" alt="模型详情侧页" /><br />
+      <sub><b>模型详情侧页</b><br />按日请求次数、缓存命中与输出拆解</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="Resources/screenshots/settings.png" width="240" alt="应用设置" /><br />
+      <sub><b>偏好设置</b><br />Keychain 密钥管理、刷新频率与自动导出</sub>
+    </td>
+  </tr>
+</table>
 
-- 菜单栏主面板显示余额、今日/本月消费、模型用量和近 7 日 Token 趋势。
-- 原生 WidgetKit 中号小组件同步关键数据，点击模型可打开详情侧页。
-- 按设定频率静默导出并导入本月用量；登录失效时提示用户重新登录。
-- 手动导入 DeepSeek 官方本月、近 7 天、近 30 天或历史 Usage ZIP/CSV。
-- 余额定时刷新、本地缓存、登录时自动启动和手动检查软件更新。
-- ZIP 导入前执行路径、重复条目、符号链接、特殊文件和大小限制校验。
+<div align="center">
+  <img src="Resources/screenshots/widget-medium.png" width="420" alt="原生 WidgetKit 桌面小组件" /><br />
+  <sub><b>原生 WidgetKit 桌面小组件（Medium）</b> — 实时同步余额与模型费用，点击直达对应模型详情</sub>
+</div>
 
-## 🖼️ 界面预览
+---
 
-| 主面板 | 模型详情 | 原生小组件 | 设置 |
-|---|---|---|---|
-| <img src="Resources/screenshots/main-panel.png" width="240" alt="菜单栏主面板" /> | <img src="Resources/screenshots/model-detail.png" width="240" alt="模型详情" /> | <img src="Resources/screenshots/widget-medium.png" width="300" alt="原生 WidgetKit 小组件" /> | <img src="Resources/screenshots/settings.png" width="240" alt="设置" /> |
+## 核心特性
 
-## 🚀 快速开始
+- **原生轻量体验**：完全使用 SwiftUI、AppKit 与 WidgetKit 构建，纯菜单栏常驻（`LSUIElement`，不占 Dock），仅引入 Sparkle 一个第三方运行时依赖。
+- **实时余额与跨日统计**：定时轮询 DeepSeek 余额接口，支持最低 5 秒刷新；跨午夜与跨月自动重算今日消费、本月消费与近 7 日模型汇总。
+- **官方账单口径精准费用**：以 DeepSeek 官方导出的 `cost` 文件作为唯一权威费用来源，兼容峰谷分时定价与缓存命中阶梯计费，不使用本地硬编码价格覆盖。
+- **静默后台同步与内存控制**：首次登录后按设定频率静默导出本月官方 ZIP；采用流式 SHA-256 内容去重并在空闲时自动回收 `WKWebView`，避免后台渲染进程内存持续增长。
+- **桌面小组件联动**：提供原生 macOS 中号 WidgetKit 小组件，通过 App Group 共享只读快照（不含 API Key），点击模型行可直接唤起主应用对应详情侧页。
+- **端到端安全设计**：API Key 存于 macOS 登录钥匙串；ZIP 解压前执行大小、路径穿越、符号链接与重复条目校验；更新检查采用人工触发 + Sparkle Ed25519 双向签名验证。
 
-### 直接安装
+---
 
-从 [GitHub Releases](https://github.com/JayHome137/DeepSeekMonitor/releases) 下载 DMG，将 `DeepSeekMonitor.app` 拖入 `/Applications`，然后从“应用程序”打开一次。
+## 安装与快速开始
 
-### Homebrew
+> 系统要求：**macOS 14.0 或更高版本**，Universal Binary 原生支持 Apple Silicon 与 Intel Mac。
+
+### 通过 Homebrew 安装（推荐）
 
 ```bash
 brew install --cask JayHome137/tap/deepseekmonitor
 ```
 
-### 首次使用
+### 手动下载 DMG
 
-1. 打开应用并点击菜单栏 DeepSeek 图标。
-2. 在“设置”中粘贴 DeepSeek API Key，点击“验证并保存”。
-3. 如需同步用量，打开登录页登录 DeepSeek 平台，再启用自动导出；也可以直接导入官方 Usage ZIP/CSV。
-4. 如需桌面小组件，启用“原生小组件数据”，再从 macOS 小组件库添加 DeepSeek Monitor。
+前往 [GitHub Releases](https://github.com/JayHome137/DeepSeekMonitor/releases/latest) 下载最新的 `DeepSeekMonitor-v<version>.dmg`，将 `DeepSeekMonitor.app` 拖入 `/Applications`，首次从“应用程序”启动即可。
 
-## ⚙️ 工作机制
+### 首次配置
 
-```text
-DeepSeek API ───────────────┐
-                            ▼
-官方网页导出 ZIP/CSV ──> 本地校验与解析 ──> 用量聚合
-                                                │
-                                                ▼
-                              UserDefaults 本地缓存
-                                      ┌─────────┴─────────┐
-                                      ▼                   ▼
-                               菜单栏 Dashboard      WidgetKit 快照
-```
+1. **配置 API Key**：点击菜单栏 DeepSeek 图标进入“设置”，粘贴 DeepSeek API Key 并点击“验证并保存”。
+2. **启用用量同步**：点击“打开登录页”完成一次 DeepSeek 平台登录，随后开启“启用自动导出”；也可在故障或补录历史数据时手动导入官方 Usage ZIP/CSV。
+3. **添加桌面小组件（可选）**：确认设置中已开启“启用原生小组件数据”，再从 macOS 桌面小组件库添加 DeepSeek Monitor（中号）。
 
-核心原则：
+---
 
-1. **官方数据优先**：余额使用 API；用量使用 API 或官方导出文件，不猜测网页数据。
-2. **本地处理**：CSV/ZIP 在本机解析，导入结果写入本地缓存，不上传到第三方服务。
-3. **静默同步**：自动导出只在用户启用后运行，后台任务不主动打开网页窗口。
-4. **安全边界**：网页主框架仅允许 HTTPS `platform.deepseek.com`；导入文件先校验再处理。
-5. **签名更新**：更新源仅允许 HTTPS，Sparkle 在安装前验证签名 Appcast 和 DMG。
+## 用量同步与计费口径
 
-## 📥 用量同步与限制
+- **双数据源互补**：账户余额优先通过 DeepSeek API 获取；当 `/v1/usage` 对部分账户返回 `404` 时，应用自动回退至官方 Usage ZIP/CSV 数据，余额刷新不受影响。
+- **自动同步与手动兜底**：后台静默任务仅处理官方当月 ZIP；手动导入额外支持官方近 7 天、近 30 天及历史 ZIP/CSV 补录。统计日期严格遵循导出文件自带时区（官方网页数据可能存在约 5 分钟延迟）。
+- **模型分组规则**：面板按官方 `model` 标识汇总为两张主力模型卡，未知未来模型会被静默忽略且不修改原始文件：
+  - **V4.1 Flash**（`deepseek-flash`）：兼容 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1017`、`deepseek-flash-1017`、`deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 及 `deepseek-chat`。
+  - **V4 Pro**（`deepseek-v4-pro`）：兼容 `deepseek-v4-pro-0813` 与 `deepseek-reasoner`。
+- **计费说明**：具体模型费率与分时规则以 [DeepSeek 官方定价文档](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 为准；导入的官方 `cost` 数值具有最高优先级。
+- **失败文件隔离**：自动导入失败的文件会移入 `~/Library/Application Support/DeepSeekMonitor/usage-sync/failed/`（最多保留最近 20 份）以便排查或重新导入。官方原始 `amount` CSV 可能包含 `api_key` 列，请按敏感文件妥善保管。
 
-- DeepSeek `/v1/usage` 对部分账户可能返回 404，但不影响余额查询；应用会回退到官方网页导出或手动导入。
-- 自动同步只处理官方当前月份 ZIP；近 7 天、近 30 天和历史数据使用手动导入。
-- 两张模型卡代表导出记录中的两个模型族。V4.1 Flash 是当前 Flash 模型；版本别名及历史名称 `deepseek-v4.1-flash`、`deepseek-v4.1-flash-1017`、`deepseek-flash-1017`、`deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 和 `deepseek-chat` 均归入 Flash。V4 Pro 及其 `deepseek-v4-pro-0813`、`deepseek-reasoner` 兼容名称归入 Pro。未知模型会被忽略，原始 CSV 不会被修改。
-- 费用以官方导出的 `cost` 为准；分时单价和模型计费规则请以 [DeepSeek 官方定价页](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 为准，应用不会用本地硬编码价格覆盖官方费用。
-- 统计日期以官方导出文件携带的时区为准，网页数据可能延迟约 5 分钟。
-- 自动导入失败的文件会保留在 `usage-sync/failed/`，不会静默删除，方便排查或重新导入；官方原始文件可能含有 `api_key` 列，请按敏感文件保管。
+---
 
-## 🛠️ 从源码构建
+## 安全与隐私
 
-需要 Xcode 或 Xcode Command Line Tools，以及用于主应用和 WidgetKit 扩展的 Apple Development 签名身份。
+- **零遥测与本地处理**：无统计分析、无广告、无第三方追踪；所有解析、聚合与缓存均在本机完成。
+- **最小权限凭据隔离**：API Key 保存在 macOS 登录钥匙串（`com.deepseek.monitor`），绝不写入应用缓存、WidgetKit 快照或日志；解析 `amount` CSV 时自动忽略其中的 `api_key` 列。
+- **严格输入边界**：网页自动化主框架仅允许 HTTPS `platform.deepseek.com`；ZIP/CSV 下载与导入均限制 64 MiB，解压前验证中央目录并拒绝路径穿越、绝对路径、符号链接、特殊文件与解压炸弹。
+- **签名更新验证**：软件更新仅支持手动检查与 HTTPS 源，Sparkle 在解压安装前同时校验 Appcast 与 DMG 的 Ed25519 签名；仓库内仅包含公钥。
+
+完整声明请参阅 [隐私政策](./PRIVACY.md) 与 [安全策略](./SECURITY.md)。安全漏洞请遵循安全策略私下反馈，切勿在公开 Issue 中披露。
+
+---
+
+## 从源码构建
+
+需要 Xcode（含 Command Line Tools）及用于签名主应用与 WidgetKit 扩展的 macOS 签名身份。
 
 ```bash
 git clone https://github.com/JayHome137/DeepSeekMonitor.git
 cd DeepSeekMonitor
 
-swift test             # 运行 Swift Package 测试
-./build.sh run         # 构建并运行稳定签名的 Debug App
-./build.sh release     # 生成 DeepSeekMonitor.app 和 DMG
+swift test             # 运行单元测试
+./build.sh run         # 构建并启动稳定签名的 Debug 应用
+./build.sh release     # 构建 Universal Release App 与 DMG
 ```
 
-发布者可运行：
+<details>
+<summary>架构概览、CI 无签名构建、发布命令与目录结构</summary>
 
-```bash
-./build.sh signed-release
-```
-
-该命令会构建 Release、生成 DMG，并使用 macOS 登录钥匙串中的 Sparkle 私钥生成和验证签名 Appcast。发布私钥不得写入仓库。
-
-构建产物位于仓库根目录：
+### 数据流架构
 
 ```text
-DeepSeekMonitor.app
-DeepSeekMonitor-v<version>.dmg
+DeepSeek API (/user/balance) ───────────────┐
+                                            ▼
+官方网页导出 ZIP/CSV ──> 安全校验与解析 ──> DashboardViewModel
+                                            │
+                                            ▼
+                                     LocalCache (本地持久化)
+                                       ┌────┴────┐
+                                       ▼         ▼
+                                菜单栏主面板   App Group -> WidgetKit
 ```
 
-CI 等价的无签名构建：
+关于后台 `WKWebView` 内存回收策略与实测数据，详见 [docs/MEMORY-OPTIMIZATION.md](./docs/MEMORY-OPTIMIZATION.md)。
+
+### CI 等价的无签名构建
 
 ```bash
 xcodebuild \
@@ -136,45 +158,32 @@ xcodebuild \
   build
 ```
 
-## 🔐 安全与隐私
+### 维护者签名发布命令
 
-- API Key 保存在 macOS 登录钥匙串，不写入应用缓存、WidgetKit 共享数据或日志。官方 `amount` 导出可能自带 `api_key` 列；应用只识别导入所需字段并忽略该列，不会把它写入缓存、Widget 快照或诊断信息。
-- WKWebView 使用本机持久化网站数据保存 DeepSeek 登录状态；清空业务缓存不会自动清除网页 Cookie。
-- 自动导出下载和 ZIP 导入均有 64 MiB 限制，并在解压前拒绝路径穿越、重复条目、符号链接和特殊文件。
-- 软件更新使用 Sparkle Ed25519 签名验证；仓库和 App 内只有公钥，发布私钥仅保存在维护者钥匙串。
-- 不包含分析、遥测、广告 SDK 或第三方追踪。
-
-详细说明：
-
-- [隐私政策](./PRIVACY.md)
-- [安全策略](./SECURITY.md)
-
-## 📁 仓库内容
-
-```text
-Sources/DeepSeekMonitor/       主应用、菜单栏界面、API、网页导出与导入逻辑
-Sources/WidgetSupport/         WidgetKit 扩展
-Resources/screenshots/         README 界面截图
-Resources/Info.plist           App 身份、版本和 Sparkle 信任配置
-appcast.xml                    Sparkle 签名更新清单
-build.sh                       构建、签名、DMG 和 Appcast 工具
-Tests/                         API Key、用量导入、图标和 ViewModel 测试
-PRIVACY.md                     隐私政策
-SECURITY.md                    安全策略
+```bash
+./build.sh signed-release                        # 本地构建 Release、生成 DMG 并签发 appcast.xml
+./build.sh package-remote <DeepSeekMonitor.app>  # 对 CI 无签名构建产物执行本地签名并打包 DMG
+./build.sh appcast                               # 对已有 DMG 生成并校验 Sparkle 签名 appcast.xml
 ```
 
-## 🤝 共建与反馈
+### 仓库结构
 
-欢迎提交脱敏后的 macOS 版本、App 版本和复现步骤。请勿上传 API Key、Cookie、密码、完整导出文件、数据库、完整用户路径或未脱敏截图。
+```text
+Sources/DeepSeekMonitor/       主应用、菜单栏管理、API 服务、网页导出与 CSV/ZIP 导入
+Sources/WidgetSupport/         WidgetKit 桌面小组件扩展
+Tests/DeepSeekMonitorTests/    Keychain、模型兼容、导入校验、图标与 ViewModel 单元测试
+Resources/                     图标资源、Info.plist、Asset Catalog 与界面截图
+docs/                          工程设计与内存优化记录
+appcast.xml                    Sparkle Ed25519 签名更新清单
+build.sh                       构建、签名、DMG 打包与 Appcast 工具脚本
+```
 
-安全问题请先阅读 [安全策略](./SECURITY.md)，不要在公开 Issue 中披露漏洞细节。
+</details>
 
-## 📜 许可证
+---
 
-Copyright © 2026 JayHome137。
+## 反馈与许可证
 
-本项目以 **MIT License** 发布，完整条款见 [LICENSE](./LICENSE)。本项目不提供任何明示或暗示担保；DeepSeek、Apple、Sparkle 等名称和商标归各自权利人所有。
+欢迎通过 [GitHub Issues](https://github.com/JayHome137/DeepSeekMonitor/issues) 提交缺陷报告或功能建议。提交前请务必脱敏，切勿上传 API Key、Cookie、完整官方导出文件或包含个人路径的原始日志。
 
-## ⚠️ 免责声明
-
-本项目是社区维护的 macOS 工具，并非 DeepSeek 或 Apple 的官方产品。网页结构、API 行为和导出格式可能变化；遇到导入失败或数据不一致时，请保留原始官方导出文件并使用手动导入或提交脱敏复现信息。
+本项目以 [MIT License](./LICENSE) 开源发布。DeepSeek Monitor 为独立社区项目，与 DeepSeek 或 Apple 无官方关联，相关名称与商标归各自权利人所有。
